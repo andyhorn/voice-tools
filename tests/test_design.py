@@ -1,18 +1,8 @@
 import pytest
 
+from conftest import make_voice, no_scratch_left
+
 DEFAULT_DESCRIPTION = "A friendly, pleasant female voice, spoken with sincerity."
-
-
-def make_voice(directory, audio="old-audio", transcript="old transcript"):
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "audio.wav").write_text(audio)
-    (directory / "transcript.txt").write_text(transcript)
-    (directory / "voice.txt").write_text("old description")
-    return directory
-
-
-def no_scratch_left(directory):
-    return not list(directory.rglob(".voice-tmp-*"))
 
 
 def test_design_writes_a_new_voice(voice, fake, work):

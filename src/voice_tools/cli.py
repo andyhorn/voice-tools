@@ -148,12 +148,12 @@ def _design(args: argparse.Namespace) -> None:
 def _speak(args: argparse.Namespace) -> None:
     split_line = _split_line_with_warnings(args.text) if args.split_to is not None else None
     voice = Voice(args.voice)
-    reference_text = voice.read_reference_text()
+    transcript = voice.read_transcript()
     if voice.contains(args.out):
         raise VoiceToolsError(f"--out {args.out} would write into the voice being used ({voice.directory})")
     if split_line is not None:
         clips = clip_paths(args.split_to, split_line)
-        check_clip_targets(clips, force=args.force, inputs=[args.out], protect=voice.contains)
+        check_clip_targets(clips, force=args.force, recording=args.out, voice=voice)
     if args.out.exists() and not args.force:
         raise VoiceToolsError(f"{args.out} already exists (use -f to overwrite)")
     parent = _make_parent(args.out)
@@ -164,7 +164,7 @@ def _speak(args: argparse.Namespace) -> None:
         temperature=args.temperature,
         top_p=args.top_p,
         play=args.play,
-        options={"ref_audio": str(voice.audio), "ref_text": reference_text},
+        options={"ref_audio": str(voice.audio_path), "ref_text": transcript},
     ) as audio:
         try:
             os.replace(audio, args.out)
@@ -179,17 +179,21 @@ def _split_spoken_line(args: argparse.Namespace, line: SplitLine) -> None:
     try:
         split_recording(args.out, line, args.split_to, min_gap)
     except SegmentMismatch as mismatch:
-        retry = [
-            "voice", "split", str(args.out),
-            "--out", str(args.split_to),
-            f"--text={args.text}",
-            "--min-gap", str(min_gap),
-            *(["-f"] if args.force else []),
-        ]
+        retry = _retry_split_command(args, min_gap)
         raise VoiceToolsError(
             f"{mismatch}\n{args.out} was kept. To split it again without regenerating, "
-            f"edit --min-gap and run:\n  {shlex.join(retry)}"
+            f"edit --min-gap and run:\n  {retry}"
         ) from mismatch
+
+
+def _retry_split_command(args: argparse.Namespace, min_gap: float) -> str:
+    recording = str(args.out)
+    if recording.startswith("-"):
+        recording = f"./{recording}"
+    argv = ["voice", "split", recording, f"--out={args.split_to}", f"--text={args.text}", f"--min-gap={min_gap}"]
+    if args.force:
+        argv.append("-f")
+    return shlex.join(argv)
 
 
 def _split_line_with_warnings(text: str) -> SplitLine:
@@ -206,7 +210,7 @@ def _split_line_with_warnings(text: str) -> SplitLine:
 def _split(args: argparse.Namespace) -> None:
     line = _split_line_with_warnings(args.text)
     clips = clip_paths(args.out, line)
-    check_clip_targets(clips, force=args.force, inputs=[args.recording])
+    check_clip_targets(clips, force=args.force, recording=args.recording)
     split_recording(args.recording, line, args.out, args.min_gap)
 
 

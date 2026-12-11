@@ -2,8 +2,7 @@ import shlex
 
 import pytest
 
-from conftest import spoken_line, write_wav
-from test_design import make_voice
+from conftest import make_voice, retry_command, spoken_line, write_wav
 
 LINE = "START - Up! Down! END"
 
@@ -51,9 +50,8 @@ def test_speak_split_to_mismatch_keeps_the_recording_and_prints_a_runnable_retry
     assert not (work / "words").exists()
     assert "expected 6" in result.stderr
     assert "0.20-0.40s" in result.stderr
-    (command,) = [line.strip() for line in result.stderr.splitlines() if line.strip().startswith("voice split")]
-    argv = shlex.split(command)
-    assert argv == ["voice", "split", "all.wav", "--out", "words", f"--text={text}", "--min-gap", "0.12"]
+    argv = shlex.split(retry_command(result.stderr))
+    assert argv == ["voice", "split", "all.wav", "--out=words", f"--text={text}", "--min-gap=0.12"]
     retry = voice(*argv[1:])
     assert retry.returncode == 1
     assert "expected 6" in retry.stderr
@@ -64,8 +62,7 @@ def test_speak_split_to_retry_keeps_force(voice, work, smoke, four_words):
     (work / "words" / "stop.wav").write_text("old clip")
     result = speak_split(voice, "-f", text="START stop me now END")
     assert result.returncode == 1
-    (command,) = [line.strip() for line in result.stderr.splitlines() if line.strip().startswith("voice split")]
-    assert shlex.split(command)[-1] == "-f"
+    assert shlex.split(retry_command(result.stderr))[-1] == "-f"
 
 
 def test_speak_split_to_refuses_existing_clips_before_generating(voice, fake, work, smoke, four_words):
@@ -114,3 +111,22 @@ def test_speak_split_to_warns_about_risky_tokens(voice, smoke, four_words):
     result = speak_split(voice, text="START well-known 3.5 END")
     assert "'well-known'" in result.stderr
     assert "'3.5'" in result.stderr
+
+
+def test_speak_split_to_refuses_a_clip_symlinked_into_the_voice(voice, fake, work, smoke, four_words):
+    (work / "words").mkdir()
+    (work / "words" / "up.wav").symlink_to("../smoke/transcript.txt")
+    before = (smoke / "transcript.txt").read_bytes()
+    result = speak_split(voice, "-f")
+    assert result.returncode == 1
+    assert "voice" in result.stderr
+    assert fake.calls == []
+    assert (smoke / "transcript.txt").read_bytes() == before
+
+
+def test_speak_split_to_retry_runs_when_paths_start_with_a_dash(voice, work, smoke, four_words):
+    result = voice("speak", "--voice", "smoke", "--text", "START up down left END", "--out=-all.wav", "--split-to=-words")
+    assert result.returncode == 1
+    retry = voice(*shlex.split(retry_command(result.stderr))[1:])
+    assert retry.returncode == 1
+    assert "expected 5" in retry.stderr

@@ -49,8 +49,9 @@ def test_split_matches_word_loudness(voice, work):
     write_wav(work / "rec.wav", spoken_line([0.9, 0.2, 0.6, 0.9]))
     result = voice("split", "rec.wav", "--out", "words", "--text", LINE)
     assert result.returncode == 0, result.stderr
-    up, down = (rms(read_samples(work / "words" / f"{w}.wav")) for w in ("up", "down"))
-    assert up == pytest.approx(down, rel=0.05)
+    up = read_samples(work / "words" / "up.wav")
+    down = read_samples(work / "words" / "down.wav")
+    assert rms(up) == pytest.approx(rms(down), rel=0.05)
 
 
 def test_split_creates_missing_nested_output_directory(voice, work, recording):
@@ -172,3 +173,25 @@ def test_normalise_skips_gain_for_a_silent_clip():
     assert np.all(np.isfinite(still_silent))
     assert np.all(still_silent == 0)
     assert rms(louder) == pytest.approx(0.25)
+
+
+def test_split_of_truncated_wav_exits_1_with_a_message(voice, work):
+    write_wav(work / "rec.wav", spoken_line([0.5] * 4))
+    data = (work / "rec.wav").read_bytes()
+    (work / "rec.wav").write_bytes(data[:44] + data[44:45])
+    with wave.open(str(work / "rec.wav"), "rb"):
+        pass
+    result = voice("split", "rec.wav", "--out", "words", "--text", LINE)
+    assert result.returncode == 1
+    assert "voice: error:" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_split_refuses_a_clip_symlinked_to_the_recording_even_with_force(voice, work, recording):
+    (work / "words").mkdir()
+    (work / "words" / "up.wav").symlink_to("../rec.wav")
+    before = recording.read_bytes()
+    result = voice("split", "rec.wav", "--out", "words", "--text", LINE, "-f")
+    assert result.returncode == 1
+    assert "recording" in result.stderr
+    assert recording.read_bytes() == before

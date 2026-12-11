@@ -53,6 +53,26 @@ class Fake:
         self.env["FAKE_WAV_SOURCE"] = str(wav)
 
 
+def make_voice(directory, audio="old-audio", transcript="old transcript"):
+    """Create a voice directory with placeholder reference clip and description."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "audio.wav").write_text(audio)
+    (directory / "transcript.txt").write_text(transcript)
+    (directory / "voice.txt").write_text("old description")
+    return directory
+
+
+def no_scratch_left(directory):
+    """True if no generation scratch directory remains anywhere below `directory`."""
+    return not list(directory.rglob(".voice-tmp-*"))
+
+
+def retry_command(stderr):
+    """The `voice split ...` retry line printed after a segment-count mismatch."""
+    (command,) = [line.strip() for line in stderr.splitlines() if line.strip().startswith("voice split")]
+    return command
+
+
 @pytest.fixture
 def fake(tmp_path):
     bin_dir = tmp_path / "bin"

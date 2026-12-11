@@ -26,34 +26,43 @@ class Voice:
         self.directory = directory
 
     @property
-    def audio(self) -> Path:
+    def audio_path(self) -> Path:
+        """The reference clip's audio."""
         return self.directory / "audio.wav"
 
     @property
-    def transcript(self) -> Path:
+    def transcript_path(self) -> Path:
+        """The reference clip's exact transcript."""
         return self.directory / "transcript.txt"
 
     @property
-    def description(self) -> Path:
+    def description_path(self) -> Path:
+        """The voice description the voice was designed from."""
         return self.directory / "voice.txt"
 
     def exists(self) -> bool:
-        return self.audio.exists()
+        """True if the directory holds a voice, which is decided by `audio.wav` alone."""
+        return self.audio_path.exists()
 
     def contains(self, path: Path) -> bool:
-        """True if `path` resolves to a file directly inside this voice's directory."""
-        return same_location(path.parent, self.directory)
+        """True if writing to `path` would write a file directly inside this voice's directory.
 
-    def read_reference_text(self) -> str:
+        `path` is resolved first so a symlink pointing into the voice is caught.
+        """
+        return same_location(path.resolve().parent, self.directory)
+
+    def read_transcript(self) -> str:
         """Return the stripped transcript, refusing if the reference clip is missing or empty."""
-        if not self.audio.is_file() or self.audio.stat().st_size == 0:
-            raise VoiceToolsError(f"{self.audio} is missing or empty")
+        if not self.audio_path.is_file() or self.audio_path.stat().st_size == 0:
+            raise VoiceToolsError(f"{self.audio_path} is missing or empty")
         try:
-            text = self.transcript.read_text().strip()
-        except OSError as error:
-            raise VoiceToolsError(f"cannot read {self.transcript}: {error.strerror}") from error
+            text = self.transcript_path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            text = ""
+        except (OSError, UnicodeDecodeError) as error:
+            raise VoiceToolsError(f"cannot read {self.transcript_path}: {error}") from error
         if not text:
-            raise VoiceToolsError(f"{self.transcript} is missing or empty")
+            raise VoiceToolsError(f"{self.transcript_path} is missing or empty")
         return text
 
     def save(self, generated_audio: Path, transcript: str, description: str) -> None:
@@ -64,9 +73,9 @@ class Voice:
         """
         try:
             self.directory.mkdir(exist_ok=True)
-            self.audio.unlink(missing_ok=True)
-            self.transcript.write_text(transcript + "\n")
-            self.description.write_text(description + "\n")
-            os.replace(generated_audio, self.audio)
+            self.audio_path.unlink(missing_ok=True)
+            self.transcript_path.write_text(transcript + "\n", encoding="utf-8")
+            self.description_path.write_text(description + "\n", encoding="utf-8")
+            os.replace(generated_audio, self.audio_path)
         except OSError as error:
             raise VoiceToolsError(f"cannot write voice to {self.directory}: {error}") from error

@@ -2,11 +2,7 @@ import os
 
 import pytest
 
-from test_design import make_voice
-
-
-def no_scratch_left(directory):
-    return not list(directory.rglob(".voice-tmp-*"))
+from conftest import make_voice, no_scratch_left
 
 
 @pytest.fixture
@@ -148,3 +144,12 @@ def test_speak_reports_generator_failure_and_keeps_old_output(voice, fake, work,
     assert result.returncode == 1
     assert (work / "hello.wav").read_text() == "old-output"
     assert no_scratch_left(work)
+
+
+def test_speak_with_an_undecodable_transcript_exits_1_with_a_message(voice, fake, smoke):
+    (smoke / "transcript.txt").write_bytes(b"\xff\xfe\xfa not utf-8")
+    result = speak(voice)
+    assert result.returncode == 1
+    assert "voice: error:" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert fake.calls == []

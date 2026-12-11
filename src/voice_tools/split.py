@@ -1,7 +1,4 @@
-"""Split a recording of a line into one clip per word.
-
-Detection, padding, fade and gain are ported unchanged from the old split-words.py.
-"""
+"""Split a recording of a line into one clip per word."""
 
 import wave
 from pathlib import Path
@@ -10,7 +7,7 @@ import numpy as np
 
 from voice_tools import VoiceToolsError
 from voice_tools.tokens import SplitLine
-from voice_tools.voice import same_location
+from voice_tools.voice import Voice, same_location
 
 FRAME_SECONDS = 0.01
 VOICED_FRACTION_OF_PEAK = 0.06
@@ -18,6 +15,7 @@ VOICED_FLOOR = 1e-4
 MIN_SEGMENT_SECONDS = 0.08
 PAD_SECONDS = 0.05
 FADE_SECONDS = 0.01
+INT16_SCALE = 32767
 
 
 class SegmentMismatch(VoiceToolsError):
@@ -41,17 +39,13 @@ def clip_paths(out_dir: Path, line: SplitLine) -> list[Path]:
     return [out_dir / f"{name}.wav" for name in line.clip_names]
 
 
-def check_clip_targets(clips: list[Path], *, force: bool, inputs: list[Path], protect=None) -> None:
-    """Refuse clips that resolve to an input or a protected location (even with `force`), or that exist (without it).
-
-    `protect`, when given, is a predicate for paths that may never be written, such as files in a voice.
-    """
+def check_clip_targets(clips: list[Path], *, force: bool, recording: Path, voice: Voice | None = None) -> None:
+    """Refuse clips that resolve to the recording or into `voice` (even with `force`), or that exist (without it)."""
     for clip in clips:
-        for source in inputs:
-            if same_location(clip, source):
-                raise VoiceToolsError(f"clip {clip} would overwrite the recording {source}")
-        if protect is not None and protect(clip):
-            raise VoiceToolsError(f"clip {clip} would write into the voice being used")
+        if same_location(clip, recording):
+            raise VoiceToolsError(f"clip {clip} would overwrite the recording {recording}")
+        if voice is not None and voice.contains(clip):
+            raise VoiceToolsError(f"clip {clip} would write into the voice being used ({voice.directory})")
     existing = [str(clip) for clip in clips if clip.exists()]
     if existing and not force:
         raise VoiceToolsError(f"clips already exist: {', '.join(existing)} (use -f to overwrite)")
@@ -73,8 +67,10 @@ def read_recording(path: Path) -> tuple[np.ndarray, int]:
         raise VoiceToolsError(f"{path} is not a readable WAV: {error}") from error
     except OSError as error:
         raise VoiceToolsError(f"cannot read recording {path}: {error.strerror}") from error
-    audio = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32767
-    return audio, sample_rate
+    if len(data) % sample_width:
+        raise VoiceToolsError(f"{path} is truncated part-way through a sample")
+    samples = np.frombuffer(data, dtype=np.int16)
+    return samples.astype(np.float32) / INT16_SCALE, sample_rate
 
 
 def find_segments(audio: np.ndarray, sample_rate: int, min_gap: float) -> list[tuple[int, int]]:
@@ -83,8 +79,10 @@ def find_segments(audio: np.ndarray, sample_rate: int, min_gap: float) -> list[t
     frames = len(audio) // frame if frame else 0
     if frames == 0:
         raise VoiceToolsError("the recording has no complete 10 ms frame")
-    rms = np.sqrt((audio[: frames * frame].reshape(frames, frame) ** 2).mean(axis=1))
-    voiced = rms > max(rms.max() * VOICED_FRACTION_OF_PEAK, VOICED_FLOOR)
+    framed = audio[: frames * frame].reshape(frames, frame)
+    rms = np.sqrt((framed**2).mean(axis=1))
+    threshold = max(rms.max() * VOICED_FRACTION_OF_PEAK, VOICED_FLOOR)
+    voiced = rms > threshold
 
     segments = []
     start = None
@@ -110,8 +108,13 @@ def _rms(samples: np.ndarray) -> float:
 
 def normalise(clips: list[np.ndarray]) -> list[np.ndarray]:
     """Scale each clip to the mean RMS of all of them; a clip with zero RMS is left as it is."""
-    target = np.mean([_rms(clip) for clip in clips])
-    return [clip * (target / level) if (level := _rms(clip)) > 0 else clip.copy() for clip in clips]
+    levels = [_rms(clip) for clip in clips]
+    target = np.mean(levels)
+    normalised = []
+    for clip, level in zip(clips, levels):
+        gain = target / level if level > 0 else 1.0
+        normalised.append(clip * gain)
+    return normalised
 
 
 def _fade(clip: np.ndarray, sample_rate: int) -> np.ndarray:
@@ -128,7 +131,8 @@ def _write_clip(path: Path, clip: np.ndarray, sample_rate: int) -> None:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(sample_rate)
-        out.writeframes((np.clip(clip, -1, 1) * 32767).astype(np.int16).tobytes())
+        samples = (np.clip(clip, -1, 1) * INT16_SCALE).astype(np.int16)
+        out.writeframes(samples.tobytes())
 
 
 def split_recording(recording: Path, line: SplitLine, out_dir: Path, min_gap: float) -> None:

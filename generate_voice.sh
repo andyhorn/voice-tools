@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Design a new voice from a text description and save it as a voice folder.
-# usage: generate_voice.sh -n <name> -v <voice description> -p <prompt> [-o <folder>] [--temperature <float>] [--top-p <float>]
+# usage: generate_voice.sh -n <name> -v <voice description> -p <prompt> [-o <folder>] [--temperature <float>] [--top-p <float>] [-f|--force]
 
 set -u
 
@@ -13,9 +13,10 @@ PROMPT=
 OUT=
 TEMPERATURE=0.9
 TOP_P=0.78
+FORCE=0
 
 function print_usage() {
-  echo "usage: $(basename "$0") -n <name> -v <voice description> -p <prompt> [-o <folder>] [--temperature <float>] [--top-p <float>]" >&2
+  echo "usage: $(basename "$0") -n <name> -v <voice description> -p <prompt> [-o <folder>] [--temperature <float>] [--top-p <float>] [-f|--force]" >&2
 }
 
 function generate() {
@@ -77,6 +78,10 @@ while [[ $# -gt 0 ]]; do
       shift
       shift
       ;;
+    -f|--force)
+      FORCE=1
+      shift
+      ;;
     *)
       echo "Unknown option: $1" >&2
       print_usage
@@ -106,6 +111,12 @@ fi
 # The voice folder defaults to the name; spaces become underscores.
 directory="${OUT:-$NAME}"
 directory="${directory// /_}"
+
+# Fail before the slow generation step rather than replace a saved voice.
+if [[ -e "$directory/audio.wav" && "$FORCE" -ne 1 ]]; then
+  echo "Voice already exists at $directory (use -f to overwrite)" >&2
+  exit 1
+fi
 
 # A private scratch folder per run, so a leftover file from an earlier or failed
 # run can never be mistaken for this run's audio.

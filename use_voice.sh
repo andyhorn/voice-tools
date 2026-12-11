@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Use a saved voice folder to speak new text.
-# usage: use_voice.sh -p|--prompt <prompt> -v|--voice <voice folder> -o|--out <output file> [--temperature <float>] [--top-p <float>]
+# usage: use_voice.sh -p|--prompt <prompt> -v|--voice <voice folder> -o|--out <output file> [--temperature <float>] [--top-p <float>] [-f|--force]
 
 set -u
 
@@ -10,11 +10,12 @@ VOICE=
 OUT=
 TEMPERATURE=0.5
 TOP_P=0.85
+FORCE=0
 
 MODEL="mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
 
 function print_usage {
-  echo "usage: $(basename "$0") -p|--prompt <prompt> -v|--voice <voice folder> -o|--out <output file> [--temperature <float>] [--top-p <float>]" >&2
+  echo "usage: $(basename "$0") -p|--prompt <prompt> -v|--voice <voice folder> -o|--out <output file> [--temperature <float>] [--top-p <float>] [-f|--force]" >&2
 }
 
 function generate {
@@ -71,6 +72,10 @@ while [[ $# -gt 0 ]]; do
       shift
       shift
       ;;
+    -f|--force)
+      FORCE=1
+      shift
+      ;;
     *)
       echo "Invalid argument: $1" >&2
       print_usage
@@ -115,6 +120,11 @@ if [[ ! -s "$transcript_file" ]]; then
 fi
 
 # Fail before the slow generation step if the output location is unusable.
+if [[ -e "$OUT" && "$FORCE" -ne 1 ]]; then
+  echo "$OUT already exists (use -f to overwrite)" >&2
+  exit 1
+fi
+
 out_dir="$(dirname "$OUT")"
 mkdir -p "$out_dir" || exit 2
 if [[ ! -w "$out_dir" ]]; then

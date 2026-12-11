@@ -33,7 +33,7 @@ def generated_audio(
     """
     executable = shutil.which(EXECUTABLE)
     if executable is None:
-        raise VoiceToolsError(f"{EXECUTABLE} is not on PATH (install mlx-audio with `uv tool install mlx-audio`)")
+        raise VoiceToolsError(f"{EXECUTABLE} is not on PATH (install mlx-audio with `uv tool install --python 3.12 mlx-audio`)")
     try:
         scratch = Path(tempfile.mkdtemp(prefix=".voice-tmp-", dir=scratch_parent)).resolve()
     except OSError as error:

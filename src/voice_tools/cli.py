@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 from voice_tools import VoiceToolsError
-from voice_tools.tokens import parse_split_line
+from voice_tools.split import check_clip_targets, clip_paths, split_recording
+from voice_tools.tokens import SplitLine, parse_split_line
 
 DEFAULT_DESCRIPTION = "A friendly, pleasant female voice, spoken with sincerity."
 DEFAULT_MIN_GAP = 0.12
@@ -121,8 +122,22 @@ def _speak(args: argparse.Namespace) -> None:
     raise VoiceToolsError("speak is not implemented yet")
 
 
+def _split_line_with_warnings(text: str) -> SplitLine:
+    line = parse_split_line(text)
+    for token in line.risky:
+        print(
+            f"voice: warning: {token!r} has a digit or a non-letter inside it; the model may say it "
+            "as several words and the segment count would then not match. Prefer plain words.",
+            file=sys.stderr,
+        )
+    return line
+
+
 def _split(args: argparse.Namespace) -> None:
-    raise VoiceToolsError("split is not implemented yet")
+    line = _split_line_with_warnings(args.text)
+    clips = clip_paths(args.out, line)
+    check_clip_targets(clips, force=args.force, inputs=[args.recording])
+    split_recording(args.recording, line, args.out, args.min_gap)
 
 
 def main(argv: list[str] | None = None) -> int:

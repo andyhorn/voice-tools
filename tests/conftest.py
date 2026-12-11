@@ -89,3 +89,46 @@ def voice(fake, work):
         )
 
     return run
+
+
+SAMPLE_RATE = 16000
+
+
+def write_wav(path, samples, *, sample_rate=SAMPLE_RATE, channels=1, sample_width=2):
+    """Write float samples in [-1, 1] as a PCM WAV, duplicated across `channels`."""
+    import wave
+
+    import numpy as np
+
+    samples = np.asarray(samples, dtype=np.float64)
+    if sample_width == 1:
+        data = (samples * 127 + 128).astype(np.uint8)
+    else:
+        data = (samples * 32767).astype(np.int16)
+    data = np.repeat(data, channels)
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(channels)
+        out.setsampwidth(sample_width)
+        out.setframerate(sample_rate)
+        out.writeframes(data.tobytes())
+    return path
+
+
+def spoken_line(amplitudes, *, tone=0.2, gap=0.3, edge=0.2, sample_rate=SAMPLE_RATE):
+    """Samples for one tone burst per amplitude, separated by silence, like words with pauses."""
+    import numpy as np
+
+    def silence(seconds):
+        return np.zeros(int(seconds * sample_rate))
+
+    def burst(amplitude):
+        t = np.arange(int(tone * sample_rate)) / sample_rate
+        return amplitude * np.sin(2 * np.pi * 440 * t)
+
+    parts = [silence(edge)]
+    for index, amplitude in enumerate(amplitudes):
+        if index:
+            parts.append(silence(gap))
+        parts.append(burst(amplitude))
+    parts.append(silence(edge))
+    return np.concatenate(parts)

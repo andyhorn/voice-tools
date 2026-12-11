@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -u
+shopt -s nullglob
 cd "$(dirname "$0")/.."
 status=0
 for f in *.py *.sh; do

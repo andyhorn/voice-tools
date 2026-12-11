@@ -147,12 +147,12 @@ def _design(args: argparse.Namespace) -> None:
 
 def _speak(args: argparse.Namespace) -> None:
     split_line = _split_line_with_warnings(args.text) if args.split_to is not None else None
+    clips = clip_paths(args.split_to, split_line) if split_line is not None else []
     voice = Voice(args.voice)
     transcript = voice.read_transcript()
     if voice.contains(args.out):
         raise VoiceToolsError(f"--out {args.out} would write into the voice being used ({voice.directory})")
     if split_line is not None:
-        clips = clip_paths(args.split_to, split_line)
         check_clip_targets(clips, force=args.force, recording=args.out, voice=voice)
     if args.out.exists() and not args.force:
         raise VoiceToolsError(f"{args.out} already exists (use -f to overwrite)")
@@ -171,6 +171,9 @@ def _speak(args: argparse.Namespace) -> None:
         except OSError as error:
             raise VoiceToolsError(f"cannot write {args.out}: {error}") from error
     if split_line is not None:
+        # FILE exists only now, so this identity check catches a clip that differs from it only
+        # in case on a case-insensitive filesystem, which the resolved-path check above cannot.
+        check_clip_targets(clips, force=True, recording=args.out)
         _split_spoken_line(args, split_line)
 
 

@@ -51,7 +51,10 @@ def generated_audio(
             *(["--play"] if play else []),
             f"--text={line}",
         ]
-        result = subprocess.run(argv)
+        try:
+            result = subprocess.run(argv)
+        except OSError as error:
+            raise VoiceToolsError(f"cannot run {executable}: {error}") from error
         if result.returncode != 0:
             raise VoiceToolsError(f"{EXECUTABLE} failed with exit status {result.returncode}")
         wavs = sorted(scratch.glob("*.wav"))

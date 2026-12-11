@@ -149,3 +149,16 @@ def test_dash_description_reaches_the_generator_as_one_argument(voice, fake):
     voice("design", "--name", "smoke", "--text", "hello", "--description=-e calm")
     (argv,) = fake.calls
     assert "--instruct=-e calm" in argv
+
+
+def test_design_reports_a_generator_that_cannot_be_executed(voice, fake, tmp_path, work):
+    broken = tmp_path / "broken-bin"
+    broken.mkdir()
+    (broken / "mlx_audio.tts.generate").write_text("not a program")
+    (broken / "mlx_audio.tts.generate").chmod(0o755)
+    fake.env["PATH"] = str(broken)
+    result = voice("design", "--name", "smoke", "--text", "hello")
+    assert result.returncode == 1
+    assert "voice: error:" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert no_scratch_left(work)

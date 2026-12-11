@@ -130,3 +130,14 @@ def test_speak_split_to_retry_runs_when_paths_start_with_a_dash(voice, work, smo
     retry = voice(*shlex.split(retry_command(result.stderr))[1:])
     assert retry.returncode == 1
     assert "expected 5" in retry.stderr
+
+
+def test_speak_split_to_refuses_a_clip_that_is_a_case_variant_of_the_recording(voice, fake, work, smoke, tmp_path):
+    (work / "probe").write_text("")
+    if not (work / "PROBE").exists():
+        pytest.skip("case-sensitive filesystem")
+    fake.copies(write_wav(tmp_path / "generated.wav", spoken_line([0.5] * 3)))
+    result = speak_split(voice, text="START up END", out="words/Up.wav")
+    assert result.returncode == 1
+    assert "recording" in result.stderr
+    assert (work / "words" / "Up.wav").read_bytes() == (tmp_path / "generated.wav").read_bytes()

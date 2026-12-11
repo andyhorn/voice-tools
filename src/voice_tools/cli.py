@@ -7,8 +7,10 @@ import sys
 from pathlib import Path
 
 from voice_tools import VoiceToolsError
+from voice_tools.generate import DESIGN_MODEL, SPEAK_MODEL, generated_audio
 from voice_tools.split import check_clip_targets, clip_paths, split_recording
 from voice_tools.tokens import SplitLine, parse_split_line
+from voice_tools.voice import Voice
 
 DEFAULT_DESCRIPTION = "A friendly, pleasant female voice, spoken with sincerity."
 DEFAULT_MIN_GAP = 0.12
@@ -114,12 +116,55 @@ def _validate(args: argparse.Namespace) -> None:
         subparser.error("--text needs at least 3 words: a first marker, one word to keep, and a last marker")
 
 
+def _make_parent(path: Path) -> Path:
+    parent = path.parent
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise VoiceToolsError(f"cannot create {parent}: {error.strerror}") from error
+    if not os.access(parent, os.W_OK):
+        raise VoiceToolsError(f"cannot write to {parent}")
+    return parent
+
+
 def _design(args: argparse.Namespace) -> None:
-    raise VoiceToolsError("design is not implemented yet")
+    voice = Voice(args.out if args.out is not None else Path(args.name))
+    if voice.exists() and not args.force:
+        raise VoiceToolsError(f"a voice already exists at {voice.directory} (use -f to replace it)")
+    parent = _make_parent(voice.directory)
+    with generated_audio(
+        parent,
+        model=DESIGN_MODEL,
+        line=args.text,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        play=args.play,
+        options={"instruct": args.description},
+    ) as audio:
+        voice.save(audio, transcript=args.text, description=args.description)
 
 
 def _speak(args: argparse.Namespace) -> None:
-    raise VoiceToolsError("speak is not implemented yet")
+    voice = Voice(args.voice)
+    reference_text = voice.read_reference_text()
+    if voice.contains(args.out):
+        raise VoiceToolsError(f"--out {args.out} would write into the voice being used ({voice.directory})")
+    if args.out.exists() and not args.force:
+        raise VoiceToolsError(f"{args.out} already exists (use -f to overwrite)")
+    parent = _make_parent(args.out)
+    with generated_audio(
+        parent,
+        model=SPEAK_MODEL,
+        line=args.text,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        play=args.play,
+        options={"ref_audio": str(voice.audio), "ref_text": reference_text},
+    ) as audio:
+        try:
+            os.replace(audio, args.out)
+        except OSError as error:
+            raise VoiceToolsError(f"cannot write {args.out}: {error}") from error
 
 
 def _split_line_with_warnings(text: str) -> SplitLine:

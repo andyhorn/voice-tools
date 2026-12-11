@@ -1,10 +1,11 @@
-#! /bin/bash
+#!/bin/bash
 
-# Generate a new voice model.
-# usage: ./generate.sh <voice description> <name> <script> --temperature <temperature [float]> --top-p <top_p [float]> 
+# Design a new voice from a text description and save it as a voice folder.
+# usage: generate_voice.sh -n <name> -v <voice description> -p <prompt> [-o <folder>] [--temperature <float>] [--top-p <float>]
+
+set -u
 
 MODEL="mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16"
-TMP_DIR="$HOME/.tmp_tts"
 
 NAME=
 INSTRUCT="A friendly, pleasant female voice, spoken with sincerety."
@@ -14,7 +15,7 @@ TEMPERATURE=0.9
 TOP_P=0.78
 
 function print_usage() {
-  echo "usage: ./generate.sh <voice description> <name> <script> --temperature <temperature [float]> --top-p <top_p [float]>"
+  echo "usage: $(basename "$0") -n <name> -v <voice description> -p <prompt> [-o <folder>] [--temperature <float>] [--top-p <float>]" >&2
 }
 
 function generate() {
@@ -28,10 +29,6 @@ function generate() {
    --top_p "$TOP_P" \
    --play \
    --text "$PROMPT"
-}
-
-function get_generated_filepath() {
-  cmd "$(find "$TMP_DIR"*.wav | head -n 1)"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -75,43 +72,47 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$NAME" ]]; then
-  echo "NAME is required"
+  echo "NAME is required" >&2
   print_usage
   exit 1
 fi
 
 if [[ -z "$INSTRUCT" ]]; then
-  echo "VOICE is required"
+  echo "VOICE is required" >&2
   print_usage
   exit 1
 fi
 
 if [[ -z "$PROMPT" ]]; then
-  echo "PROMPT is required"
+  echo "PROMPT is required" >&2
   print_usage
   exit 1
 fi
 
-generate
-GENERATED_FILE=$(find "$TMP_DIR"/*.wav | head -n 1)
+# The voice folder defaults to the name; spaces become underscores.
+directory="${OUT:-$NAME}"
+directory="${directory// /_}"
 
-if [[ -z "$GENERATED_FILE" ]]; then
-  echo "Generated file not found"
+# A private scratch folder per run, so a leftover file from an earlier or failed
+# run can never be mistaken for this run's audio.
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/tts.XXXXXX") || exit 2
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+if ! generate; then
+  echo "Generation failed" >&2
   exit 2
-else
-  name="${OUT:-NAME}"
-  directory="${name// /_}"
-  
-  audio_file="$directory/audio.wav"
-  transcript_file="$directory/transcript.txt"
-  voice_file="$directory/voice.txt"
-  top_p_file="$directory/top-p.txt"
-  temperature_file="$directory/temperature.txt"
-
-  mkdir -p "$name"
-  mv "$GENERATED_FILE" "$audio_file"
-  echo "$PROMPT" > "$transcript_file"
-  echo "$INSTRUCT" > "$voice_file"
-  echo "$TOP_P" > "$top_p_file"
-  echo "$TEMPERATURE" > "$temperature_file"
 fi
+
+GENERATED_FILE=$(find "$TMP_DIR" -maxdepth 1 -name '*.wav' | head -n 1)
+
+if [[ ! -s "$GENERATED_FILE" ]]; then
+  echo "Generated file not found" >&2
+  exit 2
+fi
+
+mkdir -p "$directory" || exit 2
+mv "$GENERATED_FILE" "$directory/audio.wav" || exit 2
+echo "$PROMPT" > "$directory/transcript.txt"
+echo "$INSTRUCT" > "$directory/voice.txt"
+echo "$TOP_P" > "$directory/top-p.txt"
+echo "$TEMPERATURE" > "$directory/temperature.txt"

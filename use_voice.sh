@@ -1,7 +1,9 @@
-#! /bin/bash
+#!/bin/bash
 
-# Use a recorded voice and generate new audio.
-# usage: ./use_voice.sh -p|--prompt <prompt> -v|--voice <voice> -o|--out <output name> --temperature <temperature [float]> --top-p <top-p [float]> 
+# Use a saved voice folder to speak new text.
+# usage: use_voice.sh -p|--prompt <prompt> -v|--voice <voice folder> -o|--out <output file> [--temperature <float>] [--top-p <float>]
+
+set -u
 
 PROMPT=
 VOICE=
@@ -9,13 +11,10 @@ OUT=
 TEMPERATURE=0.5
 TOP_P=0.85
 
-TMP_DIR="$HOME/.tmp_tts"
 MODEL="mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
 
-mkdir -p "$TMP_DIR"
-
 function print_usage {
-  echo "usage: ./use_voice.sh -p|--prompt <prompt> -v|--voice <voice> -o|--out <output name> --temperature <temperature [float]> --top-p <top-p [float]>"
+  echo "usage: $(basename "$0") -p|--prompt <prompt> -v|--voice <voice folder> -o|--out <output file> [--temperature <float>] [--top-p <float>]" >&2
 }
 
 function generate {
@@ -50,36 +49,37 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --temperature)
-      TEMPERATURE=$2
+      TEMPERATURE="$2"
       shift
       shift
       ;;
     --top-p)
-      TOP_P=$2
+      TOP_P="$2"
       shift
       shift
       ;;
     *)
-      echo "Invalid argument: $1"
+      echo "Invalid argument: $1" >&2
       print_usage
       exit 1
   esac
 done
 
 if [[ -z "$PROMPT" ]]; then
-  echo "PROMPT is required"
+  echo "PROMPT is required" >&2
   print_usage
   exit 1
 fi
 
 if [[ -z "$VOICE" ]]; then
-  echo "VOICE is required"
+  echo "VOICE is required" >&2
   print_usage
   exit 1
 fi
 
 if [[ -z "$OUT" ]]; then
-  echo "OUT is required"
+  echo "OUT is required" >&2
+  print_usage
   exit 1
 fi
 
@@ -87,27 +87,43 @@ audio_file="$VOICE/audio.wav"
 transcript_file="$VOICE/transcript.txt"
 
 if [[ ! -d "$VOICE" ]]; then
-  echo "VOICE is not a directory"
+  echo "VOICE is not a directory" >&2
   exit 1
 fi
 
 if [[ ! -s "$audio_file" ]]; then
-  echo "Audio file not found"
+  echo "Audio file not found" >&2
   exit 2
 fi
 
 if [[ ! -s "$transcript_file" ]]; then
-  echo "Transcript not found"
+  echo "Transcript not found" >&2
   exit 2
 fi
 
-generate "$audio_file" "$transcript_file" "$PROMPT"
-generated_file=$(find "$TMP_DIR"/*.wav | head -n 1)
-
-if [[ -s "$generated_file" ]]; then
-  mv "$generated_file" "$OUT"
-  rm -r "$TMP_DIR"
-else
-  echo "Generated file not found"
+# Fail before the slow generation step if the output location is unusable.
+out_dir="$(dirname "$OUT")"
+mkdir -p "$out_dir" || exit 2
+if [[ ! -w "$out_dir" ]]; then
+  echo "Cannot write to $out_dir" >&2
   exit 2
 fi
+
+# A private scratch folder per run, so a leftover file from an earlier or failed
+# run can never be mistaken for this run's audio.
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/tts.XXXXXX") || exit 2
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+if ! generate "$audio_file" "$transcript_file" "$PROMPT"; then
+  echo "Generation failed" >&2
+  exit 2
+fi
+
+generated_file=$(find "$TMP_DIR" -maxdepth 1 -name '*.wav' | head -n 1)
+
+if [[ ! -s "$generated_file" ]]; then
+  echo "Generated file not found" >&2
+  exit 2
+fi
+
+mv "$generated_file" "$OUT" || exit 2

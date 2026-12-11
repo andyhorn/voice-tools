@@ -27,12 +27,13 @@ Voices live in `~/Voices`, one folder each.
 
 ```bash
 cd ~/Voices
-~/Development/voice-tools/generate_voice.sh -n teacher -o teacher \
+~/Development/voice-tools/generate_voice.sh -n teacher \
   -v "A 30-year-old female preschool teacher, warm and enthusiastic." \
   -p "Hi, kids! The quick brown fox jumps over the lazy dog."
 ```
 
-The voice folder holds `audio.wav` (the reference clip), `transcript.txt` (its
+The voice folder is named after `-n`, or after `-o` if you pass it, with spaces
+turned into underscores. It holds `audio.wav` (the reference clip), `transcript.txt` (its
 exact words), `voice.txt` (the description) and the `temperature.txt` and
 `top-p.txt` settings used.
 
@@ -42,8 +43,9 @@ exact words), `voice.txt` (the description) and the `temperature.txt` and
 ~/Development/voice-tools/use_voice.sh -p "Hello there!" -v ~/Voices/teacher -o hello.wav
 ```
 
-Create the directory for `-o` first. Both scripts play the result aloud, and
-both use `~/.tmp_tts` as scratch space, so run them one at a time.
+Both scripts play the result aloud, and each run works in its own scratch folder
+that is removed afterward. Run them one at a time to keep memory use down.
+`use_voice.sh` creates the folder for `-o` if it doesn't exist.
 
 ### Matching sets of short words
 
@@ -57,13 +59,3 @@ mkdir words && split-words.py all.wav words 0.12
 
 The last number is the shortest pause, in seconds, that counts as a gap between
 words. Try a smaller value such as 0.08 if too few gaps are found.
-
-## Known issues
-
-- `generate_voice.sh`: without `-o`, the folder is named `NAME` literally.
-  Always pass `-o`, and avoid spaces in it. `-n` is required but otherwise
-  unused.
-- `generate_voice.sh`: the usage text says `generate.sh`, and an unused helper
-  calls a command named `cmd`, which doesn't exist.
-- Both scripts take the first `.wav` they find in `~/.tmp_tts`, so a leftover
-  file from a failed run can be picked up by mistake.

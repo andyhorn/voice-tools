@@ -11,6 +11,7 @@ your Mac.
   (`uv tool install --python 3.12 mlx-audio`).
 - The Qwen3-TTS 1.7B VoiceDesign and Base models, which download from Hugging
   Face the first time you use them.
+- `python3` with `numpy` for `split-words.py` (`pip install numpy`).
 - `afplay` for playback. It ships with macOS.
 
 ## Scripts

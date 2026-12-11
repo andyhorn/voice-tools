@@ -1,4 +1,4 @@
-#!/Users/andrew/.local/share/uv/tools/mlx-audio/bin/python
+#!/usr/bin/env python3
 """Split a recording of "START up down left right END" into up/down/left/right.wav.
 
 Usage: split-words.py RECORDING.wav OUTDIR MIN_GAP_SECONDS   (try 0.12, lower if it finds too few pauses)

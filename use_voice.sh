@@ -31,29 +31,42 @@ function generate {
     --text "$3"
 }
 
+function need_value() {
+  if [[ $# -lt 2 ]]; then
+    echo "Missing value for $1" >&2
+    print_usage
+    exit 1
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -p|--prompt)
+      need_value "$@"
       PROMPT="$2"
       shift
       shift
       ;;
     -v|--voice)
+      need_value "$@"
       VOICE="$2"
       shift
       shift
       ;;
     -o|--out)
+      need_value "$@"
       OUT="$2"
       shift
       shift
       ;;
     --temperature)
+      need_value "$@"
       TEMPERATURE="$2"
       shift
       shift
       ;;
     --top-p)
+      need_value "$@"
       TOP_P="$2"
       shift
       shift

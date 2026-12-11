@@ -3,12 +3,13 @@
 import argparse
 import math
 import os
+import shlex
 import sys
 from pathlib import Path
 
 from voice_tools import VoiceToolsError
 from voice_tools.generate import DESIGN_MODEL, SPEAK_MODEL, generated_audio
-from voice_tools.split import check_clip_targets, clip_paths, split_recording
+from voice_tools.split import SegmentMismatch, check_clip_targets, clip_paths, split_recording
 from voice_tools.tokens import SplitLine, parse_split_line
 from voice_tools.voice import Voice
 
@@ -145,10 +146,14 @@ def _design(args: argparse.Namespace) -> None:
 
 
 def _speak(args: argparse.Namespace) -> None:
+    split_line = _split_line_with_warnings(args.text) if args.split_to is not None else None
     voice = Voice(args.voice)
     reference_text = voice.read_reference_text()
     if voice.contains(args.out):
         raise VoiceToolsError(f"--out {args.out} would write into the voice being used ({voice.directory})")
+    if split_line is not None:
+        clips = clip_paths(args.split_to, split_line)
+        check_clip_targets(clips, force=args.force, inputs=[args.out], protect=voice.contains)
     if args.out.exists() and not args.force:
         raise VoiceToolsError(f"{args.out} already exists (use -f to overwrite)")
     parent = _make_parent(args.out)
@@ -165,6 +170,26 @@ def _speak(args: argparse.Namespace) -> None:
             os.replace(audio, args.out)
         except OSError as error:
             raise VoiceToolsError(f"cannot write {args.out}: {error}") from error
+    if split_line is not None:
+        _split_spoken_line(args, split_line)
+
+
+def _split_spoken_line(args: argparse.Namespace, line: SplitLine) -> None:
+    min_gap = args.min_gap if args.min_gap is not None else DEFAULT_MIN_GAP
+    try:
+        split_recording(args.out, line, args.split_to, min_gap)
+    except SegmentMismatch as mismatch:
+        retry = [
+            "voice", "split", str(args.out),
+            "--out", str(args.split_to),
+            f"--text={args.text}",
+            "--min-gap", str(min_gap),
+            *(["-f"] if args.force else []),
+        ]
+        raise VoiceToolsError(
+            f"{mismatch}\n{args.out} was kept. To split it again without regenerating, "
+            f"edit --min-gap and run:\n  {shlex.join(retry)}"
+        ) from mismatch
 
 
 def _split_line_with_warnings(text: str) -> SplitLine:

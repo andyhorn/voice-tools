@@ -1,5 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
+# requires-python = ">=3.10"
 # dependencies = ["numpy"]
 # ///
 """Split a recording of "START up down left right END" into up/down/left/right.wav.

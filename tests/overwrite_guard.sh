@@ -17,7 +17,7 @@ export PATH="$WORK/bin:$PATH" TMPDIR="$WORK"
 cd "$WORK"
 
 fail=0
-check() { # description, condition-exit-code
+check() {
   if [[ "$2" -eq 0 ]]; then echo "ok   - $1"; else echo "FAIL - $1"; fail=1; fi
 }
 content_is() { [[ "$(cat "$1")" == "$2" ]]; }

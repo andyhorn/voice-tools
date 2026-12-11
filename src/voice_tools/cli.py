@@ -54,7 +54,7 @@ def _text(value: str) -> str:
 
 
 def _name(value: str) -> str:
-    separators = {os.sep, os.altsep} - {None}
+    separators = [sep for sep in (os.sep, os.altsep) if sep]
     if not value or value in {".", ".."} or any(sep in value for sep in separators):
         raise argparse.ArgumentTypeError(f"{value!r} must be a plain name, not empty, '.', '..' or a path (use --out for paths)")
     return value

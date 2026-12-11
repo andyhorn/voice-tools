@@ -133,4 +133,7 @@ Seeds or reproducible generation, a default voices directory, forced alignment, 
 ## Confirmed and unconfirmed
 
 - CONFIRMED (read in mlx-audio v0.6.10 `generate.py`): the flags `--model --text --instruct --lang_code --output_path --join_audio --play --ref_audio --ref_text --temperature --top_p` exist; with `--join_audio` the output is `<scratch>/audio.wav`, int16; failed generation exits 1; `--play` blocks until playback ends; without `--stream`, `--join_audio` writes only `<prefix>.wav` (`mlx_audio/tts/generate.py` lines 383 and 466 to 474), so the exactly-one rule is a defensive check. CONFIRMED in CPython 3.12.13 `argparse.py` lines 2338 to 2364: `--text=-n` is accepted and `--text -n` is not; other Python versions were not read.
-- UNCONFIRMED: `uv tool install` ignoring the dev dependency group (the uv docs confirm only that `uv run` and `uv sync` include it by default); the generated WAV is mono; whether markers fully absorb real-model edge artifacts (checked by the smoke run).
+- CONFIRMED by the smoke run of 2026-12-11 (all six steps of `docs/smoke-test.md` passed against the real models with mlx-audio v0.6.10):
+  - `uv tool install -e .` leaves out the dev dependency group; the tool's environment has numpy and no pytest.
+  - The generated WAV is mono 16-bit at 24 kHz. That held for every WAV the run wrote: the voice's `audio.wav`, the `speak` outputs and the split clips.
+  - For `"START - Up! Down! Left! Right! END"` the markers absorbed the edge artifacts. `split` found the expected six segments at the default `--min-gap` of 0.12. The four clips (0.33 to 0.50 s) each played one clean word, with no clipping or clicks heard. This is one line on one run, judged by ear.

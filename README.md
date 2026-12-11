@@ -11,7 +11,7 @@ your Mac.
   (`uv tool install --python 3.12 mlx-audio`).
 - The Qwen3-TTS 1.7B VoiceDesign and Base models, which download from Hugging
   Face the first time you use them.
-- `python3` with `numpy` for `split-words.py` (`pip install numpy`).
+- `uv`, which runs `split-words.py` and installs its `numpy` dependency on first use.
 - `afplay` for playback. It ships with macOS.
 
 ## Scripts
@@ -43,6 +43,10 @@ exact words), `voice.txt` (the description) and the `temperature.txt` and
 ```bash
 ~/Development/voice-tools/use_voice.sh -p "Hello there!" -v ~/Voices/teacher -o hello.wav
 ```
+
+Both scripts refuse to overwrite an existing result and exit 1. `generate_voice.sh`
+treats a voice folder as existing when it contains `audio.wav`. Pass `-f` or
+`--force` to replace it; `use_voice.sh` takes the same flag for an existing `-o` file.
 
 Both scripts play the result aloud, and each run works in its own scratch folder
 that is removed afterward. Run them one at a time to keep memory use down.

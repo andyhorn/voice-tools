@@ -1,6 +1,4 @@
 #!/bin/bash
-# Checks that generate_voice.sh and use_voice.sh refuse to overwrite existing
-# targets unless -f/--force is given. Stubs mlx_audio.tts.generate, so no model is needed.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK=$(mktemp -d)
@@ -31,6 +29,7 @@ check "generate refuses existing voice (non-zero exit)" $(( $? == 0 ))
 content_is voice/audio.wav old-audio; check "generate leaves existing audio untouched" $?
 content_is voice/transcript.txt old-prompt; check "generate leaves existing metadata untouched" $?
 
+echo old-audio > voice/audio.wav
 "$ROOT/generate_voice.sh" -n voice -p "new prompt" --force >/dev/null 2>&1
 check "generate --force succeeds" $?
 content_is voice/audio.wav new-audio; check "generate --force replaces audio" $?
@@ -61,6 +60,7 @@ check "use refuses existing output (non-zero exit)" $(( $? == 0 ))
 content_is out.wav old-out; check "use leaves existing output untouched" $?
 [[ ! -e "$GEN_MARKER" ]]; check "use refuses before running generation" $?
 
+echo old-out > out.wav
 "$ROOT/use_voice.sh" -v voice -p hi -o out.wav -f >/dev/null 2>&1
 check "use -f succeeds" $?
 content_is out.wav new-audio; check "use -f replaces output" $?

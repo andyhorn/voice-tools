@@ -1,4 +1,7 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["numpy"]
+# ///
 """Split a recording of "START up down left right END" into up/down/left/right.wav.
 
 Usage: split-words.py RECORDING.wav OUTDIR MIN_GAP_SECONDS   (try 0.12, lower if it finds too few pauses)

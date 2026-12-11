@@ -119,12 +119,12 @@ if [[ ! -s "$transcript_file" ]]; then
   exit 2
 fi
 
-# Fail before the slow generation step if the output location is unusable.
 if [[ -e "$OUT" && "$FORCE" -ne 1 ]]; then
   echo "$OUT already exists (use -f to overwrite)" >&2
   exit 1
 fi
 
+# Fail before the slow generation step if the output location is unusable.
 out_dir="$(dirname "$OUT")"
 mkdir -p "$out_dir" || exit 2
 if [[ ! -w "$out_dir" ]]; then

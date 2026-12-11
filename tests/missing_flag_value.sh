@@ -1,5 +1,4 @@
 #!/bin/bash
-# Each value-taking flag given as the last argument must print usage and exit 1.
 
 cd "$(dirname "$0")/.." || exit 1
 
